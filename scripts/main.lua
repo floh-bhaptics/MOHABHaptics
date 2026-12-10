@@ -11,6 +11,7 @@
 local APP_ID  = "6b1a406f5c3a8e8a51f14c50"
 local API_KEY = "IwflT4WrtR7q62Duav2x"
 
+local MOD_VERSION      = "1.0.0"  -- keep in sync with the release tag (v1.0.0)
 local MOD_TAG          = "[MOHABHaptics] "
 local POLL_INTERVAL_MS = 2000   -- how often we look for the player / newly loaded blueprints
 local HEARTBEAT_MS     = 1000   -- low-health heartbeat interval
@@ -481,4 +482,4 @@ LoopAsync(HEARTBEAT_MS, function()
     return false
 end)
 
-Log("Loaded" .. (DEBUG and " (debug logging on)" or "") .. ", waiting for the player character...")
+Log("Version " .. MOD_VERSION .. " loaded" .. (DEBUG and " (debug logging on)" or "") .. ", waiting for the player character...")
