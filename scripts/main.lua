@@ -232,7 +232,9 @@ local function ExplosionCheck(originParam, source)
         local angleOk, angle = pcall(VestRotation, playerCharacter, origin)
         if not angleOk then angle = 180 end
         Effect("ExplosionFace", intensity, 1, angle, 0)
-        Effect("Impact",        intensity, 1, angle, 0)
+        -- Fixed angle on purpose: Impact is a ground rumble in the lower back,
+        -- away from all the front effects, and shouldn't turn with the explosion.
+        Effect("Impact",        intensity, 1, 180, 0)
     end)
     if not ran then
         Log("ExplosionCheck failed at step '" .. step .. "': " .. type(err) .. " " .. tostring(err))
