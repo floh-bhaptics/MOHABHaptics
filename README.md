@@ -31,7 +31,7 @@ If you are unsure where the game is located, right-click it in Steam and go to "
 
 ### Step 3 — Install the mod
 
-Download **[MedalOfHonorAAB_bhaptics_LUA.zip](https://github.com/floh-bhaptics/MedalOfHonorAAB_bhaptics_LUA/releases/latest/download/MedalOfHonorAAB_bhaptics_LUA.zip)** and extract it anywhere. Then run **`Install.bat`**.
+Download **[MedalOfHonorAAB_bhaptics_LUA.zip](https://github.com/floh-bhaptics/MOHABhaptics/releases/latest/download/MedalOfHonorAAB_bhaptics_LUA.zip)** and extract it anywhere. Then run **`Install.bat`**.
 
 The installer will:
 - Locate the game automatically in the default Steam paths, or ask you for the path
