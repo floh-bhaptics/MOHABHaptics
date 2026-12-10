@@ -14,10 +14,22 @@ local API_KEY = "IwflT4WrtR7q62Duav2x"
 local MOD_TAG          = "[MOHABHaptics] "
 local POLL_INTERVAL_MS = 2000   -- how often we look for the player / newly loaded blueprints
 local HEARTBEAT_MS     = 1000   -- low-health heartbeat interval
-local EXPLOSION_RADIUS = 1000   -- Unreal units (cm): destructible explosions closer than this are felt
+local DEBUG            = false  -- true: log player detection, hook registration and explosion distances
+
+-- Explosions (grenades, destructibles) that don't damage the player are felt up to
+-- EXPLOSION_RADIUS away. The intensity fades linearly from EXPLOSION_MAX_INTENSITY
+-- right next to the player to EXPLOSION_MIN_INTENSITY at the edge of the radius.
+-- Explosions that do damage are handled by the damage hook instead.
+local EXPLOSION_RADIUS        = 2500   -- Unreal units (cm) = 25 m
+local EXPLOSION_MAX_INTENSITY = 1.0
+local EXPLOSION_MIN_INTENSITY = 0.3
 
 local function Log(msg)
     print(MOD_TAG .. tostring(msg) .. "\n")
+end
+
+local function Debug(msg)
+    if DEBUG then Log(msg) end
 end
 
 -- ─── State ────────────────────────────────────────────────────────────────────
@@ -210,14 +222,17 @@ local function ExplosionCheck(originParam, source)
         step = "distance"
         local dist = Distance(playerLocation, origin)
         if dist > EXPLOSION_RADIUS then
-            Log(string.format("%s at %.0f units - too far, ignored", source, dist))
+            Debug(string.format("%s at %.0f units - too far, ignored", source, dist))
             return
         end
-        Log(string.format("%s at %.0f units", source, dist))
+        local intensity = EXPLOSION_MAX_INTENSITY
+            - (EXPLOSION_MAX_INTENSITY - EXPLOSION_MIN_INTENSITY) * (dist / EXPLOSION_RADIUS)
+        Debug(string.format("%s at %.0f units, intensity %.2f", source, dist, intensity))
         step = "direction"
         local angleOk, angle = pcall(VestRotation, playerCharacter, origin)
-        Effect("ExplosionFace", 0.4, 1, angleOk and angle or 180, 0)
-        Effect("Impact",        0.4, 1, 180, 0)
+        if not angleOk then angle = 180 end
+        Effect("ExplosionFace", intensity, 1, angle, 0)
+        Effect("Impact",        intensity, 1, angle, 0)
     end)
     if not ran then
         Log("ExplosionCheck failed at step '" .. step .. "': " .. type(err) .. " " .. tostring(err))
@@ -299,7 +314,7 @@ end
 local function OnGrenadeExplode(Context)
     local ran, location = pcall(function() return Context:get():K2_GetActorLocation() end)
     if not ran or location == nil then
-        Log("Grenade explosion: position unknown (" .. type(location) .. "), playing without direction")
+        Debug("Grenade explosion: position unknown (" .. type(location) .. "), playing without direction")
         ExplosionCheck(nil)
         return
     end
@@ -402,7 +417,7 @@ local function RegisterAvailableHooks()
             local addr = ObjectAddress(cls)
             local reg = registered[path]
             if reg ~= nil and reg.classAddr ~= addr then
-                Log("Class reloaded, registering hook again: " .. path)
+                Debug("Class reloaded, registering hook again: " .. path)
                 registered[path] = nil
                 reg = nil
             end
@@ -422,7 +437,7 @@ local function RegisterAvailableHooks()
     if added > 0 then
         local total = 0
         for _ in pairs(registered) do total = total + 1 end
-        Log("Registered " .. added .. " new hooks (" .. total .. "/" .. #HOOKS .. " active).")
+        Debug("Registered " .. added .. " new hooks (" .. total .. "/" .. #HOOKS .. " active).")
     end
 end
 
@@ -431,14 +446,14 @@ local function UpdatePlayer()
 
     local player = FindFirstOf("BP_VRPlayerCharacter_C")
     if player ~= nil and player:IsValid() then
-        if playerCharacter == nil then Log("Player character found.") end
+        if playerCharacter == nil then Debug("Player character found.") end
         playerCharacter = player
         lowHealth    = false
         offhandScope = false
         return true
     end
 
-    if playerCharacter ~= nil then Log("Player character gone, waiting for the next one.") end
+    if playerCharacter ~= nil then Debug("Player character gone, waiting for the next one.") end
     playerCharacter = nil
     return false
 end
@@ -464,4 +479,4 @@ LoopAsync(HEARTBEAT_MS, function()
     return false
 end)
 
-Log("Loaded, waiting for the player character...")
+Log("Loaded" .. (DEBUG and " (debug logging on)" or "") .. ", waiting for the player character...")
