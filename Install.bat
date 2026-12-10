@@ -119,7 +119,7 @@ if not exist "!MODS_TXT!" (
     if !errorlevel! == 0 (
         echo mods.txt: !MOD_NAME! entry already present.
     ) else (
-        echo !MOD_NAME! : ^1>> "!MODS_TXT!"
+        powershell -NoProfile -Command "$f='!MODS_TXT!'; $l=@(Get-Content $f); $i=[Array]::FindIndex([string[]]$l,[Predicate[string]]{param($x) $x -match 'Built-in keybinds'}); if($i -lt 0){$l+='!MOD_NAME! : 1'}elseif($i -eq 0){$l=@('!MOD_NAME! : 1')+$l}else{$l=$l[0..($i-1)]+'!MOD_NAME! : 1'+$l[$i..($l.Count-1)]}; Set-Content $f $l"
         echo mods.txt: !MOD_NAME! entry added.
     )
 )

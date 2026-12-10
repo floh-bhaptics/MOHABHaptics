@@ -27,11 +27,12 @@ if (Test-Path "$GameWin64\Mohab-Win64-Shipping.exe") {
 
     $modsTxt = "$GameWin64\Mods\mods.txt"
     if (Test-Path $modsTxt) {
-        $lines = Get-Content $modsTxt
+        $lines = @(Get-Content $modsTxt)   # @() keeps a one-line file as an array
         if (-not ($lines | Where-Object { $_ -match "^\s*$ModName\s*:" })) {
             # Insert before the Keybinds block, which UE4SS wants to stay last
             $idx = [Array]::FindIndex([string[]]$lines, [Predicate[string]]{ param($l) $l -match "Built-in keybinds" })
             if ($idx -lt 0) { $lines += "$ModName : 1" }
+            elseif ($idx -eq 0) { $lines = @("$ModName : 1") + $lines }
             else { $lines = $lines[0..($idx - 1)] + "$ModName : 1" + $lines[$idx..($lines.Count - 1)] }
             Set-Content $modsTxt $lines
             Write-Host "Added '$ModName : 1' to mods.txt"
