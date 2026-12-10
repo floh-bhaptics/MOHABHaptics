@@ -14,9 +14,10 @@ local API_KEY = "IwflT4WrtR7q62Duav2x"
 local MOD_TAG          = "[MOHABHaptics] "
 local POLL_INTERVAL_MS = 2000   -- how often we look for the player / newly loaded blueprints
 local HEARTBEAT_MS     = 1000   -- low-health heartbeat interval
+local EXPLOSION_RADIUS = 1000   -- Unreal units (cm): destructible explosions closer than this are felt
 
 local function Log(msg)
-    print(MOD_TAG .. tostring(msg))
+    print(MOD_TAG .. tostring(msg) .. "\n")
 end
 
 -- ─── State ────────────────────────────────────────────────────────────────────
@@ -180,25 +181,46 @@ local function VestRotation(playerObj, sourceLocation)
     return (360 - delta.Yaw) % 360
 end
 
-local function ExplosionCheck(origin)
-    if origin == nil then
+-- Copies X/Y/Z out of whatever UE4SS hands us (struct userdata or table)
+local function ToVector(v)
+    return { X = v.X, Y = v.Y, Z = v.Z }
+end
+
+local function Distance(a, b)
+    local dx, dy, dz = a.X - b.X, a.Y - b.Y, a.Z - b.Z
+    return math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+local function ExplosionCheck(originParam, source)
+    source = source or "explosion"
+    if originParam == nil then
         Effect("ExplosionFace", 0.4, 1, 180, 0)
         Effect("Impact",        0.4, 1, 180, 0)
         return
     end
     if playerCharacter == nil or not playerCharacter:IsValid() then return end
 
-    local km = KismetMath()
-    local dist = km:Vector_Distance(playerCharacter.RootComponent:K2_GetComponentLocation(), origin)
-    -- Distance threshold taken over from the original mod
-    if dist < 20 then
-        local ran, angle = pcall(VestRotation, playerCharacter, origin)
-        if ran then
-            Effect("ExplosionFace", 0.4, 1, angle, 0)
-        else
-            Effect("ExplosionFace", 0.4, 1, 180, 0)
+    -- Each step is logged separately on failure, because UE4SS errors
+    -- don't always carry a readable message.
+    local step = "read origin"
+    local ran, err = pcall(function()
+        local origin = ToVector(originParam)
+        step = "player location"
+        local playerLocation = ToVector(playerCharacter.RootComponent:K2_GetComponentLocation())
+        step = "distance"
+        local dist = Distance(playerLocation, origin)
+        if dist > EXPLOSION_RADIUS then
+            Log(string.format("%s at %.0f units - too far, ignored", source, dist))
+            return
         end
-        Effect("Impact", 0.4, 1, 180, 0)
+        Log(string.format("%s at %.0f units", source, dist))
+        step = "direction"
+        local angleOk, angle = pcall(VestRotation, playerCharacter, origin)
+        Effect("ExplosionFace", 0.4, 1, angleOk and angle or 180, 0)
+        Effect("Impact",        0.4, 1, 180, 0)
+    end)
+    if not ran then
+        Log("ExplosionCheck failed at step '" .. step .. "': " .. type(err) .. " " .. tostring(err))
     end
 end
 
@@ -263,12 +285,25 @@ local function OnScopedWeaponFired(Context)
 end
 
 local function OnDestructibleExplosion(Context, Origin)
-    local ran, err = pcall(ExplosionCheck, Origin:get())
-    if not ran then Log("ExplosionCheck failed: " .. tostring(err)) end
+    local ran, origin = pcall(function() return Origin:get() end)
+    if not ran or origin == nil then
+        Log("OnExplosion: could not read Origin (" .. type(origin) .. ")")
+        return
+    end
+    ExplosionCheck(origin, "Destructible explosion")
 end
 
-local function OnGrenadeExplode()
-    ExplosionCheck(nil)
+-- The original mod played every grenade explosion in the level at full strength.
+-- Now it uses the grenade's position for distance and direction, and only falls
+-- back to the old non-directional effect if the position can't be read.
+local function OnGrenadeExplode(Context)
+    local ran, location = pcall(function() return Context:get():K2_GetActorLocation() end)
+    if not ran or location == nil then
+        Log("Grenade explosion: position unknown (" .. type(location) .. "), playing without direction")
+        ExplosionCheck(nil)
+        return
+    end
+    ExplosionCheck(location, "Grenade explosion")
 end
 
 local function OnMountedGunFeedback()
