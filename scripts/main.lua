@@ -11,7 +11,7 @@
 local APP_ID  = "6b1a406f5c3a8e8a51f14c50"
 local API_KEY = "IwflT4WrtR7q62Duav2x"
 
-local MOD_VERSION      = "1.0.0"  -- keep in sync with the release tag (v1.0.0)
+local MOD_VERSION      = "1.0.1"  -- keep in sync with the release tag (v1.0.1)
 local MOD_TAG          = "[MOHABHaptics] "
 local POLL_INTERVAL_MS = 2000   -- how often we look for the player / newly loaded blueprints
 local HEARTBEAT_MS     = 1000   -- low-health heartbeat interval
@@ -395,10 +395,12 @@ local HOOKS = {
 -- Nothing is hooked at startup. A poll loop waits until the player character
 -- exists, then registers every hook whose blueprint class is loaded. Classes
 -- that load later (vehicles, level-specific weapons) are picked up on a later
--- pass. If a class gets reloaded at a new address, its hooks are registered
--- again on the new class.
+-- pass.
+-- Every hook is registered only once: UE4SS finds blueprint hooks by the
+-- function's full name, so they keep working when a level change reloads the
+-- class. Registering them again would call every callback twice.
 
-local registered = {}   -- path -> { pre, post, classAddr }
+local registered = {}   -- path -> true
 local failed     = {}   -- path -> classAddr at the time registration failed
 
 local function ClassPath(funcPath)
@@ -418,21 +420,15 @@ local function RegisterAvailableHooks()
         local cls = StaticFindObject(ClassPath(path))
         if cls ~= nil and cls:IsValid() then
             local addr = ObjectAddress(cls)
-            local reg = registered[path]
-            if reg ~= nil and reg.classAddr ~= addr then
-                Debug("Class reloaded, registering hook again: " .. path)
-                registered[path] = nil
-                reg = nil
-            end
-            if reg == nil and failed[path] ~= addr then
-                local ran, pre, post = pcall(RegisterHook, path, callback)
+            if not registered[path] and failed[path] ~= addr then
+                local ran, err = pcall(RegisterHook, path, callback)
                 if ran then
-                    registered[path] = { pre = pre, post = post, classAddr = addr }
+                    registered[path] = true
                     failed[path] = nil
                     added = added + 1
                 else
                     failed[path] = addr
-                    Log("Hook failed: " .. path .. " (" .. tostring(pre) .. ")")
+                    Log("Hook failed: " .. path .. " (" .. tostring(err) .. ")")
                 end
             end
         end
